@@ -1,6 +1,8 @@
 
 from datetime import datetime, timedelta
 from pathlib import Path
+from io import BytesIO
+from PIL import Image
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.concurrency import run_in_threadpool
@@ -10,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.deps import get_current_device, get_current_user
+from app.deps import get_current_user
 from app.models import Device, DeviceCommand, Photo, Plant, User, utcnow
 from app.schemas_commands import (
     ActuatorReportIn,
@@ -317,12 +319,13 @@ def report_actuators(
 )
 async def upload_photo(
     request: Request,
+    plant_id: int = Query(..., ge=1),
+    device_id: int = Query(..., ge=1),
     command_id: int | None = Query(
         None,
         description="id команды camera, по которой сделан снимок",
     ),
     db: Session = Depends(get_db),
-    device: Device = Depends(get_current_device),
 ):
     limit = settings.max_photo_bytes
     declared = request.headers.get("content-length", "")
@@ -348,13 +351,24 @@ async def upload_photo(
         )
 
     def _save() -> Photo:
+        try:
+            with Image.open(BytesIO(body)) as image:
+                if image.format != "JPEG" or image.width * image.height > 20_000_000:
+                    raise ValueError("Invalid JPEG")
+                image.load()
+        except (OSError, ValueError, Image.DecompressionBombError):
+            raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Некорректный JPEG")
+        _public_plant(db, plant_id)
+        device = _public_device(db, plant_id, device_id)
         if command_id is not None:
             cmd = db.get(DeviceCommand, command_id)
-            if cmd is None or cmd.plant_id != device.plant_id:
+            if cmd is None or cmd.plant_id != device.plant_id or cmd.command_type != "camera":
                 raise HTTPException(
                     status.HTTP_404_NOT_FOUND,
                     "Команда не найдена",
                 )
+            if cmd.device_id is not None and cmd.device_id != device.id:
+                raise HTTPException(status.HTTP_409_CONFLICT, "Команда назначена другому устройству")
 
         photo = Photo(
             plant_id=device.plant_id,
@@ -379,11 +393,17 @@ async def upload_photo(
         ).all()
 
         for item in old:
-            (directory / item.filename).unlink(missing_ok=True)
             db.delete(item)
 
         device.last_seen_at = utcnow()
-        db.commit()
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+            (directory / photo.filename).unlink(missing_ok=True)
+            raise
+        for item in old:
+            (directory / item.filename).unlink(missing_ok=True)
         db.refresh(photo)
         return photo
 

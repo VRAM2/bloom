@@ -168,6 +168,10 @@ function App() {
 
     const id = plant.id;
     const prev = plant.photo;
+    if (file.size > 15 * 1024 * 1024) {
+      window.alert("Фото слишком большое. Максимальный размер — 15 МБ.");
+      return;
+    }
     const preview = URL.createObjectURL(file);
 
     const setPhoto = (photo?: string) =>
@@ -180,6 +184,7 @@ function App() {
     } catch (err) {
       setPhoto(prev);
       console.error("Не удалось загрузить фото", err);
+      window.alert(err instanceof Error ? err.message : "Не удалось загрузить фото. Попробуйте ещё раз.");
     } finally {
       URL.revokeObjectURL(preview);
     }
@@ -258,6 +263,8 @@ function App() {
         return (
           <div
             key={s}
+            inert={isLeaving}
+            aria-hidden={isLeaving || undefined}
             className={`app__layer ${isLeaving ? "app__layer--leaving" : ""}`}
           >
             {render(s)}

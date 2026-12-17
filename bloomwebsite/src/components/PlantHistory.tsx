@@ -3,7 +3,6 @@ import {
   IconBlinds,
   IconBulb,
   IconCamera,
-  IconClose,
   IconCloudDrizzle,
   IconDrop,
   IconSliders,
@@ -25,9 +24,7 @@ import {
 import { dayLabel, formatStamp, formatTime } from "../format";
 import "./PlantHistory.css";
 import {
-  getPhotoUrl,
   listCommands,
-  listPhotos,
   parseUtc,
   type CommandRecord,
 } from "../api/commands";
@@ -95,7 +92,7 @@ export default function PlantHistory({
         )}
         {tab === "notes" && <NotesPanel notes={notes} onChange={onNotesChange} />}
         {tab === "actions" && <ActionsPanel plantId={plantId} />}
-        {tab === "photos" && <PhotosPanel plantId={plantId} />}
+        {tab === "photos" && <PhotosPanel />}
       </div>
     </div>
   );
@@ -668,149 +665,6 @@ function ActionsPanel({ plantId }: { plantId?: number }) {
 }
 
 /* ================= Фото ================= */
-
-/* ================= Фото ================= */
-
-const PHOTOS_LIMIT = 30;
-const PHOTOS_POLL_MS = 30_000;
-
-type Shot = { id: number; at: number; src: string };
-
-function PhotosPanel({ plantId }: { plantId?: number }) {
-  const [shots, setShots] = useState<Shot[]>([]);
-  const [state, setState] = useState<"loading" | "ok" | "error">("loading");
-  const [reload, setReload] = useState(0);
-  const [openId, setOpenId] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (plantId === undefined) {
-      setState("error");
-      return;
-    }
-
-    let cancelled = false;
-    const urls = new Map<number, string>(); // id -> blob-ссылка
-    setState("loading");
-    setShots([]);
-
-    const load = async () => {
-      try {
-        const list = await listPhotos(plantId, PHOTOS_LIMIT);
-        // скачиваем только новые снимки, уже загруженные не трогаем
-        const fresh = list.filter((p) => !urls.has(p.id));
-        const loaded = await Promise.all(
-          fresh.map(async (p) => [p.id, await getPhotoUrl(plantId, p.id)] as const),
-        );
-        if (cancelled) {
-          loaded.forEach(([, u]) => URL.revokeObjectURL(u));
-          return;
-        }
-        loaded.forEach(([id, u]) => urls.set(id, u));
-
-        // сервер хранит только последние N снимков: старые убираем
-        const ids = new Set(list.map((p) => p.id));
-        for (const [id, u] of urls) {
-          if (!ids.has(id)) {
-            URL.revokeObjectURL(u);
-            urls.delete(id);
-          }
-        }
-
-        setShots(
-          list.map((p) => ({
-            id: p.id,
-            at: parseUtc(p.created_at),
-            src: urls.get(p.id)!,
-          })),
-        );
-        setState("ok");
-      } catch {
-        // при сбое оставляем уже загруженные снимки
-        if (!cancelled) setState((s) => (s === "ok" ? "ok" : "error"));
-      }
-    };
-
-    void load();
-    const timer = window.setInterval(load, PHOTOS_POLL_MS);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-      urls.forEach((u) => URL.revokeObjectURL(u));
-    };
-  }, [plantId, reload]);
-
-  const open = shots.find((p) => p.id === openId);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpenId(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
-
-  if (state === "loading") {
-    return <p className="ph__empty">Загружаем снимки…</p>;
-  }
-
-  if (state === "error") {
-    return (
-      <p className="ph__empty">
-        Не удалось загрузить снимки
-        <button className="ph__retry" type="button" onClick={() => setReload((n) => n + 1)}>
-          Повторить
-        </button>
-      </p>
-    );
-  }
-
-  if (shots.length === 0) {
-    return <p className="ph__empty">Камера пока не сделала ни одного снимка.</p>;
-  }
-
-  return (
-    <>
-      <div className="ph__gallery">
-        {shots.map((p) => (
-          <button
-            className="ph__photo"
-            type="button"
-            key={p.id}
-            aria-label={`Снимок: ${formatStamp(p.at)}`}
-            onClick={() => setOpenId(p.id)}
-          >
-            <img src={p.src} alt="" loading="lazy" />
-            <span className="ph__photo-time glass">{formatStamp(p.at)}</span>
-          </button>
-        ))}
-      </div>
-
-      {open && (
-        <div
-          className="ph__lightbox"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Снимок с камеры"
-          onClick={() => setOpenId(null)}
-        >
-          <img
-            className="ph__lightbox-img"
-            src={open.src}
-            alt={`Снимок: ${formatStamp(open.at)}`}
-          />
-          <button
-            className="ph__lightbox-close glass"
-            type="button"
-            aria-label="Закрыть"
-            autoFocus
-            onClick={() => setOpenId(null)}
-          >
-            <IconClose size={22} />
-          </button>
-          <span className="ph__lightbox-time glass">{formatStamp(open.at)}</span>
-        </div>
-      )}
-    </>
-  );
+function PhotosPanel() {
+  return <p className="ph__empty">Раздел фото в разработке</p>;
 }

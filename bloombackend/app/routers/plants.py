@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 import shutil
 from pathlib import Path
 import io
+import logging
 import uuid
 
 from fastapi import File, UploadFile
@@ -20,6 +21,7 @@ from app.services.llm_service import normalize_plant
 router = APIRouter(prefix="/plants", tags=["plants"])
 
 MAX_PHOTO_BYTES = 15 * 1024 * 1024
+logger = logging.getLogger(__name__)
 
 
 @router.post("/normalize", response_model=PlantNormalizeOut)
@@ -75,22 +77,44 @@ def upload_plant_photo(
         raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Файл слишком большой")
 
     try:
-        img = Image.open(io.BytesIO(data))
-        img = ImageOps.exif_transpose(img).convert("RGB")  # поворот с телефона
-        img.thumbnail((1600, 1600))
-    except Exception:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Это не изображение")
+        with Image.open(io.BytesIO(data)) as original:
+            # Применяем ориентацию смартфона, затем ограничиваем размер аватара.
+            img = ImageOps.exif_transpose(original).convert("RGB")
+            img.thumbnail((1600, 1600))
+    except (OSError, ValueError, Image.DecompressionBombError):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Не удалось открыть изображение. Выберите JPEG, PNG или WebP.")
 
     name = f"{plant_id}-{uuid.uuid4().hex}.jpg"
-    img.save(PLANT_PHOTO_DIR / name, "JPEG", quality=85)
+    path = PLANT_PHOTO_DIR / name
+    try:
+        # Docker mounts this directory as a persistent volume.
+        PLANT_PHOTO_DIR.mkdir(parents=True, exist_ok=True)
+        img.save(path, "JPEG", quality=85)
+    except OSError:
+        logger.exception("Не удалось записать аватар растения %s", plant_id)
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "Не удалось сохранить фото на сервере")
+    finally:
+        img.close()
 
     old = plant.photo_url
     plant.photo_url = f"/uploads/plants/{name}"
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        path.unlink(missing_ok=True)
+        raise
     db.refresh(plant)
 
     if old:  # старое удаляем только после успешного коммита
-        (PLANT_PHOTO_DIR / Path(old).name).unlink(missing_ok=True)
+        try:
+            (PLANT_PHOTO_DIR / Path(old).name).unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Не удалось удалить прежнее фото растения %s", plant_id, exc_info=True)
     return plant
 
 @router.delete("/{plant_id}", status_code=status.HTTP_204_NO_CONTENT)

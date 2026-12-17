@@ -1,14 +1,12 @@
-from fastapi import Depends, HTTPException, Security, status
-from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Device, User
-from app.security import decode_access_token, hash_device_key
+from app.models import User
+from app.security import decode_access_token
 
 bearer_scheme = HTTPBearer()
-device_key_header = APIKeyHeader(name="X-Device-Key", auto_error=False)
 
 
 def get_current_user(
@@ -25,14 +23,3 @@ def get_current_user(
         )
     return user
 
-
-def get_current_device(
-    key: str | None = Security(device_key_header),
-    db: Session = Depends(get_db),
-) -> Device:
-    device = None
-    if key:
-        device = db.scalar(select(Device).where(Device.key_hash == hash_device_key(key)))
-    if device is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Недействительный ключ устройства")
-    return device

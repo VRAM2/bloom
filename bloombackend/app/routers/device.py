@@ -25,9 +25,9 @@ def device_care(
             "Растение не найдено",
         )
 
-    care = latest_care(db, plant.id)
+    care = get_care_for_today(db, plant)
     if care is None:
-        care = get_care_for_today(db, plant)
+        care = latest_care(db, plant.id)
 
     if care is None:
         raise HTTPException(

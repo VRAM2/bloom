@@ -10,12 +10,11 @@ from app.deps import get_current_user
 from app.models import Device, Plant, SensorReading, User, utcnow
 from app.schemas import (
     DeviceCreate,
-    DeviceCreatedOut,
     DeviceOut,
     SensorReadingIn,
     SensorReadingOut,
 )
-from app.security import generate_device_key, hash_device_key
+from secrets import token_hex
 from app.services.notification_service import check_reading
 
 logger = logging.getLogger(__name__)
@@ -55,7 +54,7 @@ def _optional_device(
 
 @router.post(
     "/plants/{plant_id}/devices",
-    response_model=DeviceCreatedOut,
+    response_model=DeviceOut,
     status_code=status.HTTP_201_CREATED,
 )
 def create_device(
@@ -65,23 +64,15 @@ def create_device(
     user: User = Depends(get_current_user),
 ):
     plant = _own_plant(db, plant_id, user)
-    key = generate_device_key()
     device = Device(
         plant_id=plant.id,
         name=data.name,
-        key_hash=hash_device_key(key),
+        key_hash=token_hex(32),  # legacy unique column; not a credential
     )
     db.add(device)
     db.commit()
     db.refresh(device)
-    return DeviceCreatedOut(
-        id=device.id,
-        plant_id=device.plant_id,
-        name=device.name,
-        created_at=device.created_at,
-        last_seen_at=device.last_seen_at,
-        api_key=key,
-    )
+    return device
 
 
 @router.get("/plants/{plant_id}/devices", response_model=list[DeviceOut])
@@ -172,10 +163,14 @@ def latest_reading(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    plant = _own_plant(db, plant_id, user)
+    _own_plant(db, plant_id, user)
+    return _latest(db, plant_id)
+
+
+def _latest(db: Session, plant_id: int):
     reading = db.scalar(
         select(SensorReading)
-        .where(SensorReading.plant_id == plant.id)
+        .where(SensorReading.plant_id == plant_id)
         .order_by(SensorReading.recorded_at.desc(), SensorReading.id.desc())
         .limit(1)
     )
@@ -197,12 +192,16 @@ def history(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    plant = _own_plant(db, plant_id, user)
+    _own_plant(db, plant_id, user)
+    return _history(db, plant_id, hours)
+
+
+def _history(db: Session, plant_id: int, hours: int):
     since = utcnow() - timedelta(hours=hours)
     rows = db.scalars(
         select(SensorReading)
         .where(
-            SensorReading.plant_id == plant.id,
+            SensorReading.plant_id == plant_id,
             SensorReading.recorded_at >= since,
         )
         .order_by(SensorReading.recorded_at.desc(), SensorReading.id.desc())
@@ -210,3 +209,19 @@ def history(
     ).all()
     rows.reverse()
     return rows
+
+# Controller-facing reads: identifiers only, no bearer token or device key.
+@router.get("/plants/{plant_id}/device/sensors/latest", response_model=SensorReadingOut)
+def device_latest(plant_id: int, db: Session = Depends(get_db)):
+    _public_plant(db, plant_id)
+    return _latest(db, plant_id)
+
+
+@router.get("/plants/{plant_id}/device/sensors/history", response_model=list[SensorReadingOut])
+def device_history(
+    plant_id: int,
+    hours: int = Query(24, ge=1, le=168),
+    db: Session = Depends(get_db),
+):
+    _public_plant(db, plant_id)
+    return _history(db, plant_id, hours)

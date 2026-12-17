@@ -22,9 +22,11 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Smart Greenhouse API",
     lifespan=lifespan,
-    docs_url="/api/docs",
-    redoc_url="/api/redoc",
-    openapi_url="/api/openapi.json",
+    root_path=settings.api_root_path,
+    docs_url="/docs" if settings.api_root_path else "/api/docs",
+    redoc_url="/redoc" if settings.api_root_path else "/api/redoc",
+    openapi_url="/openapi.json" if settings.api_root_path else "/api/openapi.json",
+    swagger_ui_oauth2_redirect_url="/docs/oauth2-redirect" if settings.api_root_path else "/api/docs/oauth2-redirect",
 )
 
 app.add_middleware(

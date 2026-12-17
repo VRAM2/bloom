@@ -4,12 +4,14 @@ from typing import Literal
 
 class Settings(BaseSettings):
     database_url: str = "sqlite:///./greenhouse.db"
+    uploads_dir: str | None = None  # optional override for isolated tests
+    api_root_path: str = ""  # префикс reverse proxy (Docker: /api)
 
     secret_key: str
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60 * 24 * 7  # 7 дней
 
-    google_api_key: str
+    google_api_key: str = ""
     google_models: list[str] = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]
     google_api_base: str = "https://generativelanguage.googleapis.com/v1beta"
     google_timeout_sec: float = 30.0

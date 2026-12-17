@@ -1,5 +1,3 @@
-import hashlib
-import secrets
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
@@ -32,12 +30,3 @@ def decode_access_token(token: str) -> int | None:
     except (jwt.PyJWTError, KeyError, ValueError):
         return None
 
-
-# ---------- ключи устройств ----------
-def generate_device_key() -> str:
-    return "dev_" + secrets.token_urlsafe(32)
-
-
-def hash_device_key(key: str) -> str:
-    # ключ длинный и случайный, поэтому достаточно быстрого SHA-256 (bcrypt не нужен)
-    return hashlib.sha256(key.encode("utf-8")).hexdigest()

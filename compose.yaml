@@ -1,0 +1,55 @@
+name: bloom
+
+services:
+  backend:
+    image: bloom-backend:local
+    build:
+      context: ./bloombackend
+      dockerfile: Dockerfile
+    environment:
+      SECRET_KEY: "${SECRET_KEY:?Set SECRET_KEY in the root .env file}"
+      GOOGLE_API_KEY: "${GOOGLE_API_KEY:-}"
+      GOOGLE_MODELS: '${GOOGLE_MODELS:-["gemini-3.5-flash-lite","gemini-2.5-flash-lite"]}'
+      DATABASE_URL: sqlite:////data/greenhouse.db
+      PHOTOS_DIR: /data/photos
+      API_ROOT_PATH: /api
+      CORS_ORIGINS: '[]'
+      SCHEDULER_ENABLED: "${SCHEDULER_ENABLED:-true}"
+      SCHEDULER_TIMEZONE: "${SCHEDULER_TIMEZONE:-UTC}"
+      VAPID_PRIVATE_KEY: "${VAPID_PRIVATE_KEY:-}"
+      VAPID_PUBLIC_KEY: "${VAPID_PUBLIC_KEY:-}"
+      VAPID_SUBJECT: "${VAPID_SUBJECT:-mailto:admin@example.com}"
+    volumes:
+      - bloom_data:/data
+      - bloom_uploads:/app/uploads
+    expose:
+      - "8000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  frontend:
+    image: bloom-frontend:local
+    build:
+      context: ./bloomwebsite
+      dockerfile: Dockerfile
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${BLOOM_BIND:-127.0.0.1}:${BLOOM_PORT:-8080}:80"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  bloom_data:
+  bloom_uploads:

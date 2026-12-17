@@ -21,16 +21,14 @@ import type { Note, Plant } from "../types";
 import type { CameraPhoto } from "../demoData";
 import { formatStamp } from "../format";
 import { getPlantCare, type PlantCare } from "../api/plants";
-import {
-  getLatestReading,
-  type LatestReading,
-  type WaterSensors,
-} from "../api/sensors";
+import type { WaterSensors } from "../api/sensors";
 import {
   formatRec,
   pct,
   scaleFor,
   statusOf,
+  targetValue,
+  displayTimestamp,
   toRecommended,
   type Recommended,
   type SensorKey,
@@ -40,9 +38,6 @@ import "./PlantDetail.css";
 
 type Mode = "now" | "history" | "chat";
 type LoadState = "loading" | "ok" | "error";
-type ReadingState = "loading" | "ok" | "empty" | "error";
-
-const READING_POLL_MS = 30_000;
 
 type PlantDetailProps = {
   plant: Plant;
@@ -146,48 +141,6 @@ export default function PlantDetail({
 
   const recommended: Recommended | null = care ? toRecommended(care) : null;
 
-  // ----- текущие показания датчиков -----
-  const [reading, setReading] = useState<LatestReading | null>(null);
-  const [readingState, setReadingState] = useState<ReadingState>("loading");
-
-  useEffect(() => {
-    const plantId = plant.id;
-    if (plantId === undefined) {
-      setReadingState("error");
-      return;
-    }
-
-    let cancelled = false;
-    setReading(null);
-    setReadingState("loading");
-
-    const load = async () => {
-      try {
-        const r = await getLatestReading(plantId);
-        if (cancelled) return;
-        if (r === null) {
-          setReading(null);
-          setReadingState("empty");
-        } else {
-          setReading(r);
-          setReadingState("ok");
-        }
-      } catch {
-        // при сбое оставляем уже показанные данные, а если их нет, показываем ошибку
-        if (!cancelled) setReadingState((s) => (s === "ok" ? "ok" : "error"));
-      }
-    };
-
-    void load();
-    const id = window.setInterval(load, READING_POLL_MS);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, [plant.id]);
-
-  const live = reading?.sensors ?? null;
-
   const scrollToBlock = () =>
     blockRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 
@@ -212,13 +165,11 @@ export default function PlantDetail({
   };
 
   const nowSubtitle =
-    readingState === "ok" && reading
-      ? `Обновлено ${formatStamp(reading.recordedAt).toLowerCase()}`
-      : readingState === "loading"
+    careState === "ok"
+      ? `Обновлено ${formatStamp(displayTimestamp()).toLowerCase()} · расчётные значения`
+      : careState === "loading"
         ? "Загружаем показания…"
-        : readingState === "empty"
-          ? "Датчики пока ничего не прислали"
-          : "Нет связи с сервером, повторим автоматически";
+        : "Рекомендации недоступны";
 
   const subtitle =
     mode === "now"
@@ -329,8 +280,8 @@ export default function PlantDetail({
 
               <div className="pd__list">
                 {ROWS.map(({ key, label, unit, Icon }) => {
-                  const value = live?.[key] ?? null;
-                  const range = recommended?.[key];
+                  const range = careState === "ok" ? recommended?.[key] : undefined;
+                  const value = targetValue(range);
                   const status = value === null ? "ok" : statusOf(value, range);
                   const warn = status !== "ok";
                   const scale = scaleFor(key, range);
@@ -395,7 +346,7 @@ export default function PlantDetail({
 
               <div className="pd__list pd__list--links">
                 {WATER_ROWS.map(({ key, label, unit, Icon }) => {
-                  const value = reading?.water[key] ?? null;
+                  const value = key === "waterLevel" ? 75 : 0; // расчёт, не показания датчика
                   return (
                     <div className="pd__row pd__row--sensor" key={key}>
                       <span className="pd__row-icon">
@@ -403,13 +354,12 @@ export default function PlantDetail({
                       </span>
                       <span className="pd__row-text">
                         <span className="pd__row-label">{label}</span>
+                        <span className="pd__row-sub">Расчётное значение</span>
                       </span>
                       <span className="pd__row-side">
                         <span className="pd__row-value">
-                          {value === null ? "—" : Math.round(value * 10) / 10}
-                          {value !== null && (
-                            <span className="pd__row-unit">{unit}</span>
-                          )}
+                          {value}
+                          <span className="pd__row-unit">{unit}</span>
                         </span>
                       </span>
                     </div>

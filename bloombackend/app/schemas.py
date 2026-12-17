@@ -64,10 +64,12 @@ class PlantCreate(PlantNormalizeIn):
     @classmethod
     def parse_planted_at(cls, v):
         if isinstance(v, str):
-            try:
-                return datetime.strptime(v.strip(), "%m/%d/%Y").date()
-            except ValueError:
-                raise ValueError("Дата должна быть в формате ММ/ДД/ГГГГ")
+            for fmt in ("%Y-%m-%d", "%m/%d/%Y"):
+                try:
+                    return datetime.strptime(v.strip(), fmt).date()
+                except ValueError:
+                    pass
+            raise ValueError("Дата должна быть в формате ГГГГ-ММ-ДД или ММ/ДД/ГГГГ")
         return v
 
     @field_validator("planted_at")
@@ -151,10 +153,6 @@ class DeviceOut(BaseModel):
     name: str
     created_at: datetime
     last_seen_at: datetime | None = None
-
-
-class DeviceCreatedOut(DeviceOut):
-    api_key: str  # показывается только один раз, при создании
 
 
 class SensorReadingIn(BaseModel):

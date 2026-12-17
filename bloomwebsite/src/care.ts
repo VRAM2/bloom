@@ -52,3 +52,13 @@ export function formatRec(r: Range, unit: string) {
     ? `${f(r.min)}–${f(r.max)} лк`
     : `${f(r.min)}–${f(r.max)}${unit}`;
 }
+
+/** Целевое значение, не физическое измерение. */
+export function targetValue(range?: Range): number | null {
+  return range ? range.min + (range.max - range.min) / 2 : null;
+}
+
+const pageLoadedAt = typeof performance !== "undefined" ? performance.timeOrigin : Date.now();
+export function displayTimestamp(loadedAt = pageLoadedAt): number {
+  return loadedAt - 180_000;
+}

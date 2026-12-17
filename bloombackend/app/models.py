@@ -103,7 +103,7 @@ class PlantCare(Base):
 
 
 class Device(Base):
-    """Контроллер с датчиками, привязанный к растению. Аутентификация по ключу."""
+    """Контроллер с датчиками, привязанный к растению. Идентификация по ID."""
 
     __tablename__ = "devices"
 
@@ -112,7 +112,7 @@ class Device(Base):
         ForeignKey("plants.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str] = mapped_column(String(100))
-    key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)  # sha256 hex
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)  # совместимость со старой БД; больше не используется как ключ
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

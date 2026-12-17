@@ -157,6 +157,8 @@ def _normalize_cached(name_key: str, species_key: str) -> NormalizedPlant:
 
 def normalize_plant(name: str, species: str) -> NormalizedPlant | None:
     """Возвращает нормализованные данные или None, если сервис недоступен."""
+    if not settings.google_api_key:
+        return None
     key = (name.strip().casefold(), species.strip().casefold())
     try:
         return _normalize_cached(*key).model_copy()
@@ -221,6 +223,8 @@ def _care_cached(name_key: str, species_key: str, age_label: str, date_iso: str)
 
 def get_care_advice(name: str, species: str, age_label: str, today: date) -> CareAdvice | None:
     """Рекомендации на день. Одинаковые (вид, возраст, дата) берутся из кэша."""
+    if not settings.google_api_key:
+        return None
     key = (name.strip().casefold(), species.strip().casefold(), age_label, today.isoformat())
     try:
         return _care_cached(*key).model_copy()
@@ -236,6 +240,8 @@ def chat_reply(system_prompt: str, history: list[tuple[str, str]]) -> tuple[str,
 
     Возвращает (текст_ответа, модель) или None, если ни одна модель не ответила.
     """
+    if not settings.google_api_key:
+        return None
     contents: list[dict] = []
     for role, text in history:
         g_role = "user" if role == "user" else "model"
